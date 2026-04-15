@@ -1,0 +1,1384 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Slurm 集群管理平台</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600;700&family=Space+Grotesk:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg-primary: #0a0e1a;
+    --bg-secondary: #0f1629;
+    --bg-card: #131c35;
+    --bg-hover: #1a2545;
+    --border: #1e2d52;
+    --border-light: #243460;
+    --accent-blue: #3b82f6;
+    --accent-cyan: #06b6d4;
+    --accent-green: #10b981;
+    --accent-orange: #f59e0b;
+    --accent-red: #ef4444;
+    --accent-purple: #8b5cf6;
+    --text-primary: #e2e8f0;
+    --text-secondary: #94a3b8;
+    --text-muted: #475569;
+    --glow-blue: 0 0 20px rgba(59, 130, 246, 0.3);
+    --glow-green: 0 0 20px rgba(16, 185, 129, 0.3);
+    --glow-cyan: 0 0 20px rgba(6, 182, 212, 0.3);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'Space Grotesk', sans-serif;
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Background grid */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(59, 130, 246, 0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(59, 130, 246, 0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .layout { display: flex; height: 100vh; position: relative; z-index: 1; }
+
+  /* Sidebar */
+  .sidebar {
+    width: 220px;
+    background: var(--bg-secondary);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+  }
+
+  .logo {
+    padding: 20px 20px 16px;
+    border-bottom: 1px solid var(--border);
+  }
+  .logo-mark {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .logo-icon {
+    width: 34px; height: 34px;
+    background: linear-gradient(135deg, var(--accent-blue), var(--accent-cyan));
+    border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 16px;
+  }
+  .logo-text {
+    font-family: 'JetBrains Mono', monospace;
+    font-weight: 700;
+    font-size: 15px;
+    color: var(--text-primary);
+    letter-spacing: 0.5px;
+  }
+  .logo-sub {
+    font-size: 10px;
+    color: var(--text-muted);
+    font-family: 'JetBrains Mono', monospace;
+    margin-top: 2px;
+    letter-spacing: 1px;
+  }
+
+  nav { padding: 12px 10px; flex: 1; }
+
+  .nav-section-label {
+    font-size: 9px;
+    font-weight: 600;
+    letter-spacing: 2px;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    padding: 8px 10px 4px;
+  }
+
+  .nav-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 12px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.2s;
+    color: var(--text-secondary);
+    font-size: 13px;
+    font-weight: 500;
+    margin-bottom: 2px;
+  }
+  .nav-item:hover { background: var(--bg-hover); color: var(--text-primary); }
+  .nav-item.active {
+    background: rgba(59, 130, 246, 0.15);
+    color: var(--accent-blue);
+    border: 1px solid rgba(59, 130, 246, 0.25);
+  }
+  .nav-item .icon { font-size: 15px; width: 20px; text-align: center; }
+
+  .sidebar-footer {
+    padding: 14px;
+    border-top: 1px solid var(--border);
+  }
+  .cluster-status {
+    background: var(--bg-card);
+    border-radius: 8px;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+  }
+  .cluster-status-row {
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 11px;
+  }
+  .status-dot {
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: var(--accent-green);
+    box-shadow: 0 0 6px var(--accent-green);
+    animation: pulse 2s infinite;
+  }
+  @keyframes pulse {
+    0%,100% { opacity: 1; }
+    50% { opacity: 0.4; }
+  }
+
+  /* Main */
+  .main { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 24px;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg-secondary);
+  }
+
+  .page-title {
+    font-size: 18px;
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+  .page-subtitle {
+    font-size: 12px;
+    color: var(--text-muted);
+    font-family: 'JetBrains Mono', monospace;
+    margin-top: 1px;
+  }
+
+  .topbar-actions { display: flex; gap: 10px; align-items: center; }
+
+  .btn {
+    padding: 7px 16px;
+    border-radius: 7px;
+    border: none;
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 600;
+    font-family: 'Space Grotesk', sans-serif;
+    transition: all 0.2s;
+    letter-spacing: 0.3px;
+  }
+  .btn-primary {
+    background: linear-gradient(135deg, var(--accent-blue), #2563eb);
+    color: white;
+    box-shadow: 0 0 14px rgba(59, 130, 246, 0.4);
+  }
+  .btn-primary:hover { transform: translateY(-1px); box-shadow: 0 4px 20px rgba(59, 130, 246, 0.5); }
+  .btn-secondary {
+    background: var(--bg-card);
+    color: var(--text-secondary);
+    border: 1px solid var(--border);
+  }
+  .btn-secondary:hover { color: var(--text-primary); border-color: var(--border-light); }
+  .btn-danger {
+    background: rgba(239, 68, 68, 0.15);
+    color: var(--accent-red);
+    border: 1px solid rgba(239, 68, 68, 0.3);
+  }
+  .btn-sm { padding: 4px 10px; font-size: 11px; }
+
+  .content { flex: 1; overflow-y: auto; padding: 20px 24px; }
+  .content::-webkit-scrollbar { width: 6px; }
+  .content::-webkit-scrollbar-track { background: transparent; }
+  .content::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+  /* Tabs */
+  .tabs { display: flex; gap: 4px; margin-bottom: 20px; }
+  .tab {
+    padding: 7px 16px;
+    border-radius: 7px;
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-muted);
+    transition: all 0.2s;
+  }
+  .tab:hover { color: var(--text-secondary); background: var(--bg-hover); }
+  .tab.active {
+    background: rgba(59, 130, 246, 0.15);
+    color: var(--accent-blue);
+    border: 1px solid rgba(59, 130, 246, 0.3);
+  }
+
+  /* Stat Cards */
+  .stat-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 14px;
+    margin-bottom: 20px;
+  }
+
+  .stat-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px;
+    transition: border-color 0.2s;
+  }
+  .stat-card:hover { border-color: var(--border-light); }
+
+  .stat-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
+  }
+  .stat-label {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 1px;
+  }
+  .stat-icon { font-size: 18px; }
+  .stat-value {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 26px;
+    font-weight: 700;
+    color: var(--text-primary);
+    line-height: 1;
+    margin-bottom: 6px;
+  }
+  .stat-sub {
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+  .stat-bar {
+    height: 4px;
+    background: var(--border);
+    border-radius: 2px;
+    margin-top: 10px;
+    overflow: hidden;
+  }
+  .stat-bar-fill {
+    height: 100%;
+    border-radius: 2px;
+    transition: width 0.8s ease;
+  }
+
+  /* Node Grid */
+  .section-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 14px;
+  }
+  .section-title {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+  .section-badge {
+    font-size: 10px;
+    background: var(--bg-hover);
+    color: var(--text-muted);
+    padding: 2px 8px;
+    border-radius: 20px;
+    border: 1px solid var(--border);
+    font-family: 'JetBrains Mono', monospace;
+  }
+
+  .node-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+    gap: 10px;
+    margin-bottom: 20px;
+  }
+
+  .node-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px;
+    cursor: pointer;
+    transition: all 0.2s;
+    position: relative;
+    overflow: hidden;
+  }
+  .node-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+  }
+  .node-card.idle::before { background: var(--accent-green); }
+  .node-card.running::before { background: var(--accent-blue); }
+  .node-card.down::before { background: var(--accent-red); }
+  .node-card.drain::before { background: var(--accent-orange); }
+  .node-card:hover { border-color: var(--border-light); transform: translateY(-2px); }
+
+  .node-name {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-primary);
+    margin-bottom: 6px;
+  }
+  .node-state {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 10px;
+    font-weight: 600;
+    padding: 2px 7px;
+    border-radius: 20px;
+    margin-bottom: 8px;
+  }
+  .node-state.idle { background: rgba(16,185,129,0.15); color: var(--accent-green); }
+  .node-state.running { background: rgba(59,130,246,0.15); color: var(--accent-blue); }
+  .node-state.down { background: rgba(239,68,68,0.15); color: var(--accent-red); }
+  .node-state.drain { background: rgba(245,158,11,0.15); color: var(--accent-orange); }
+
+  .node-stat { font-size: 10px; color: var(--text-muted); margin-bottom: 2px; }
+  .node-stat span { color: var(--text-secondary); font-family: 'JetBrains Mono', monospace; }
+
+  .mini-bar { height: 3px; background: var(--border); border-radius: 2px; margin-top: 6px; }
+  .mini-bar-fill { height: 100%; border-radius: 2px; }
+
+  /* Jobs Table */
+  .jobs-panel {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+  }
+
+  .jobs-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .search-box {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 6px 12px;
+    width: 220px;
+  }
+  .search-box input {
+    background: none;
+    border: none;
+    outline: none;
+    color: var(--text-primary);
+    font-size: 12px;
+    font-family: 'Space Grotesk', sans-serif;
+    width: 100%;
+  }
+  .search-box input::placeholder { color: var(--text-muted); }
+
+  .filter-chips { display: flex; gap: 6px; }
+  .chip {
+    padding: 3px 10px;
+    border-radius: 20px;
+    font-size: 10px;
+    font-weight: 600;
+    cursor: pointer;
+    border: 1px solid var(--border);
+    color: var(--text-muted);
+    background: transparent;
+    font-family: 'Space Grotesk', sans-serif;
+    transition: all 0.2s;
+  }
+  .chip.active { background: rgba(59,130,246,0.15); color: var(--accent-blue); border-color: rgba(59,130,246,0.4); }
+  .chip:hover { color: var(--text-secondary); }
+
+  table { width: 100%; border-collapse: collapse; }
+  thead th {
+    text-align: left;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    padding: 10px 16px;
+    background: var(--bg-secondary);
+    border-bottom: 1px solid var(--border);
+  }
+  tbody tr {
+    border-bottom: 1px solid rgba(30,45,82,0.5);
+    transition: background 0.15s;
+    cursor: pointer;
+  }
+  tbody tr:hover { background: var(--bg-hover); }
+  tbody td {
+    padding: 10px 16px;
+    font-size: 12px;
+    color: var(--text-secondary);
+  }
+  td.mono { font-family: 'JetBrains Mono', monospace; font-size: 11px; }
+
+  .job-state {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 10px;
+    font-weight: 700;
+    padding: 3px 8px;
+    border-radius: 4px;
+  }
+  .job-state.RUNNING { background: rgba(59,130,246,0.15); color: var(--accent-blue); }
+  .job-state.PENDING { background: rgba(245,158,11,0.15); color: var(--accent-orange); }
+  .job-state.COMPLETED { background: rgba(16,185,129,0.15); color: var(--accent-green); }
+  .job-state.FAILED { background: rgba(239,68,68,0.15); color: var(--accent-red); }
+  .job-state.CANCELLED { background: rgba(100,116,139,0.15); color: var(--text-muted); }
+
+  .progress-cell { width: 80px; }
+  .progress-bar { height: 4px; background: var(--border); border-radius: 2px; }
+  .progress-fill { height: 100%; border-radius: 2px; background: var(--accent-blue); }
+
+  /* Submit Modal */
+  .modal-overlay {
+    position: fixed; inset: 0;
+    background: rgba(0,0,0,0.7);
+    backdrop-filter: blur(4px);
+    display: flex; align-items: center; justify-content: center;
+    z-index: 100;
+    opacity: 0; pointer-events: none;
+    transition: opacity 0.2s;
+  }
+  .modal-overlay.open { opacity: 1; pointer-events: all; }
+
+  .modal {
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-light);
+    border-radius: 16px;
+    width: 680px;
+    max-height: 90vh;
+    overflow-y: auto;
+    box-shadow: 0 30px 80px rgba(0,0,0,0.5), var(--glow-blue);
+    transform: translateY(10px);
+    transition: transform 0.2s;
+  }
+  .modal-overlay.open .modal { transform: translateY(0); }
+
+  .modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 20px 24px;
+    border-bottom: 1px solid var(--border);
+  }
+  .modal-title {
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--text-primary);
+  }
+  .modal-close {
+    width: 28px; height: 28px;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer;
+    color: var(--text-muted);
+    font-size: 16px;
+    transition: all 0.2s;
+  }
+  .modal-close:hover { color: var(--text-primary); border-color: var(--border-light); }
+
+  .modal-body { padding: 20px 24px; }
+
+  .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .form-group { display: flex; flex-direction: column; gap: 6px; }
+  .form-group.full { grid-column: 1 / -1; }
+
+  label {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 1px;
+  }
+
+  input, select, textarea {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 9px 12px;
+    color: var(--text-primary);
+    font-size: 13px;
+    font-family: 'Space Grotesk', sans-serif;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+  input:focus, select:focus, textarea:focus {
+    border-color: var(--accent-blue);
+    box-shadow: 0 0 0 3px rgba(59,130,246,0.1);
+  }
+  select { cursor: pointer; }
+  textarea { resize: vertical; min-height: 80px; font-family: 'JetBrains Mono', monospace; font-size: 12px; }
+
+  .script-area {
+    background: var(--bg-primary);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    color: var(--accent-cyan);
+    min-height: 140px;
+    resize: vertical;
+    width: 100%;
+    outline: none;
+    transition: border-color 0.2s;
+    line-height: 1.6;
+  }
+  .script-area:focus { border-color: var(--accent-blue); }
+
+  .resource-slider { display: flex; align-items: center; gap: 10px; }
+  .resource-slider input[type="range"] {
+    flex: 1;
+    padding: 0;
+    height: 4px;
+    -webkit-appearance: none;
+    background: var(--border);
+    border-radius: 2px;
+    border: none;
+    outline: none;
+    cursor: pointer;
+  }
+  .resource-slider input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 14px; height: 14px;
+    border-radius: 50%;
+    background: var(--accent-blue);
+    cursor: pointer;
+    box-shadow: 0 0 8px rgba(59,130,246,0.5);
+  }
+  .slider-val {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    color: var(--accent-blue);
+    width: 40px;
+    text-align: right;
+  }
+
+  .modal-footer {
+    display: flex; justify-content: flex-end; gap: 10px;
+    padding: 16px 24px;
+    border-top: 1px solid var(--border);
+  }
+
+  /* Notification */
+  .notification {
+    position: fixed;
+    top: 20px; right: 20px;
+    background: var(--bg-card);
+    border: 1px solid var(--accent-green);
+    border-radius: 10px;
+    padding: 12px 18px;
+    font-size: 13px;
+    color: var(--accent-green);
+    box-shadow: var(--glow-green);
+    z-index: 200;
+    transform: translateX(120%);
+    transition: transform 0.3s ease;
+    display: flex; align-items: center; gap: 10px;
+  }
+  .notification.show { transform: translateX(0); }
+
+  /* Page sections */
+  .page { display: none; }
+  .page.active { display: block; }
+
+  /* Queue visualization */
+  .queue-visual {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px;
+    margin-bottom: 20px;
+  }
+  .queue-lanes { display: flex; gap: 10px; margin-top: 12px; }
+  .queue-lane {
+    flex: 1;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px;
+    min-height: 80px;
+  }
+  .queue-lane-title {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    margin-bottom: 8px;
+  }
+  .queue-job {
+    background: rgba(59,130,246,0.1);
+    border: 1px solid rgba(59,130,246,0.2);
+    border-radius: 5px;
+    padding: 5px 8px;
+    font-size: 10px;
+    font-family: 'JetBrains Mono', monospace;
+    color: var(--accent-blue);
+    margin-bottom: 4px;
+    display: flex; justify-content: space-between;
+  }
+  .queue-job.pending {
+    background: rgba(245,158,11,0.1);
+    border-color: rgba(245,158,11,0.2);
+    color: var(--accent-orange);
+  }
+
+  /* Charts */
+  .chart-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 20px; }
+  .chart-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px;
+  }
+  .spark-chart { display: flex; align-items: flex-end; gap: 3px; height: 50px; margin-top: 12px; }
+  .spark-bar {
+    flex: 1;
+    background: var(--accent-blue);
+    border-radius: 2px 2px 0 0;
+    opacity: 0.6;
+    transition: opacity 0.2s;
+    min-height: 4px;
+  }
+  .spark-bar:hover { opacity: 1; }
+</style>
+</head>
+<body>
+
+<div class="layout">
+  <!-- Sidebar -->
+  <aside class="sidebar">
+    <div class="logo">
+      <div class="logo-mark">
+        <div class="logo-icon">⚡</div>
+        <div>
+          <div class="logo-text">SLURM-UI</div>
+          <div class="logo-sub">v23.11.4</div>
+        </div>
+      </div>
+    </div>
+
+    <nav>
+      <div class="nav-section-label">监控</div>
+      <div class="nav-item active" onclick="showPage('dashboard')">
+        <span class="icon">📊</span> 仪表盘
+      </div>
+      <div class="nav-item" onclick="showPage('nodes')">
+        <span class="icon">🖥️</span> 节点管理
+      </div>
+      <div class="nav-item" onclick="showPage('jobs')">
+        <span class="icon">⚙️</span> 作业队列
+      </div>
+
+      <div class="nav-section-label" style="margin-top:8px">操作</div>
+      <div class="nav-item" onclick="openSubmit()">
+        <span class="icon">🚀</span> 提交作业
+      </div>
+      <div class="nav-item" onclick="showPage('partitions')">
+        <span class="icon">🗂️</span> 分区管理
+      </div>
+
+      <div class="nav-section-label" style="margin-top:8px">系统</div>
+      <div class="nav-item" onclick="showPage('logs')">
+        <span class="icon">📋</span> 系统日志
+      </div>
+      <div class="nav-item">
+        <span class="icon">⚙️</span> 设置
+      </div>
+    </nav>
+
+    <div class="sidebar-footer">
+      <div class="cluster-status">
+        <div class="cluster-status-row">
+          <span style="font-size:11px;color:var(--text-secondary)">集群状态</span>
+          <div class="status-dot"></div>
+        </div>
+        <div style="font-size:10px;color:var(--text-muted);margin-top:5px;font-family:'JetBrains Mono',monospace">
+          cluster01.hpc.edu
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Main Content -->
+  <div class="main">
+    <!-- Topbar -->
+    <div class="topbar">
+      <div>
+        <div class="page-title" id="pageTitle">仪表盘总览</div>
+        <div class="page-subtitle" id="pageSubtitle">实时集群状态监控</div>
+      </div>
+      <div class="topbar-actions">
+        <button class="btn btn-secondary" onclick="refreshData()">🔄 刷新</button>
+        <button class="btn btn-primary" onclick="openSubmit()">+ 提交作业</button>
+      </div>
+    </div>
+
+    <!-- Content -->
+    <div class="content">
+
+      <!-- Dashboard Page -->
+      <div class="page active" id="page-dashboard">
+        <!-- Stats -->
+        <div class="stat-grid">
+          <div class="stat-card">
+            <div class="stat-header">
+              <div class="stat-label">总节点数</div>
+              <div class="stat-icon">🖥️</div>
+            </div>
+            <div class="stat-value">48</div>
+            <div class="stat-sub">42 在线 · 6 下线</div>
+            <div class="stat-bar"><div class="stat-bar-fill" style="width:87.5%;background:var(--accent-green)"></div></div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-header">
+              <div class="stat-label">运行中作业</div>
+              <div class="stat-icon">⚙️</div>
+            </div>
+            <div class="stat-value">127</div>
+            <div class="stat-sub">34 排队中 · 8 挂起</div>
+            <div class="stat-bar"><div class="stat-bar-fill" style="width:73%;background:var(--accent-blue)"></div></div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-header">
+              <div class="stat-label">CPU 利用率</div>
+              <div class="stat-icon">💻</div>
+            </div>
+            <div class="stat-value">78<span style="font-size:14px;color:var(--text-muted)">%</span></div>
+            <div class="stat-sub">3072 / 3840 核心</div>
+            <div class="stat-bar"><div class="stat-bar-fill" style="width:78%;background:var(--accent-orange)"></div></div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-header">
+              <div class="stat-label">GPU 利用率</div>
+              <div class="stat-icon">🎮</div>
+            </div>
+            <div class="stat-value">91<span style="font-size:14px;color:var(--text-muted)">%</span></div>
+            <div class="stat-sub">146 / 160 GPU</div>
+            <div class="stat-bar"><div class="stat-bar-fill" style="width:91%;background:var(--accent-purple)"></div></div>
+          </div>
+        </div>
+
+        <!-- Charts -->
+        <div class="chart-row">
+          <div class="chart-card">
+            <div class="section-header">
+              <div class="section-title">CPU 使用趋势（24小时）</div>
+            </div>
+            <div class="spark-chart" id="cpuChart"></div>
+          </div>
+          <div class="chart-card">
+            <div class="section-header">
+              <div class="section-title">GPU 使用趋势（24小时）</div>
+            </div>
+            <div class="spark-chart" id="gpuChart"></div>
+          </div>
+        </div>
+
+        <!-- Queue Visual -->
+        <div class="queue-visual">
+          <div class="section-header">
+            <div class="section-title">实时作业队列视图</div>
+            <div class="section-badge">更新于 <span id="queueTime">14:32:08</span></div>
+          </div>
+          <div class="queue-lanes">
+            <div class="queue-lane">
+              <div class="queue-lane-title">GPU 分区</div>
+              <div class="queue-job">job_7841 <span>4×A100</span></div>
+              <div class="queue-job">job_7836 <span>8×A100</span></div>
+              <div class="queue-job pending">job_7849 <span>待调度</span></div>
+            </div>
+            <div class="queue-lane">
+              <div class="queue-lane-title">CPU 分区</div>
+              <div class="queue-job">job_7838 <span>128核</span></div>
+              <div class="queue-job">job_7843 <span>64核</span></div>
+              <div class="queue-job">job_7845 <span>32核</span></div>
+              <div class="queue-job pending">job_7851 <span>待调度</span></div>
+            </div>
+            <div class="queue-lane">
+              <div class="queue-lane-title">大内存分区</div>
+              <div class="queue-job">job_7840 <span>2TB RAM</span></div>
+              <div class="queue-job pending">job_7847 <span>待调度</span></div>
+            </div>
+            <div class="queue-lane">
+              <div class="queue-lane-title">调试分区</div>
+              <div class="queue-job">job_7844 <span>4核</span></div>
+              <div class="queue-job">job_7846 <span>8核</span></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Recent Jobs -->
+        <div class="section-header">
+          <div class="section-title">最近作业</div>
+          <div class="section-badge">实时更新</div>
+        </div>
+        <div class="jobs-panel">
+          <table>
+            <thead>
+              <tr>
+                <th>作业 ID</th>
+                <th>作业名称</th>
+                <th>用户</th>
+                <th>分区</th>
+                <th>状态</th>
+                <th>节点数</th>
+                <th>时长</th>
+                <th>进度</th>
+              </tr>
+            </thead>
+            <tbody id="recentJobsTable"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Nodes Page -->
+      <div class="page" id="page-nodes">
+        <div class="stat-grid" style="grid-template-columns:repeat(4,1fr)">
+          <div class="stat-card">
+            <div class="stat-header"><div class="stat-label">空闲节点</div><div class="stat-icon">✅</div></div>
+            <div class="stat-value" style="color:var(--accent-green)">12</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-header"><div class="stat-label">运行节点</div><div class="stat-icon">🔵</div></div>
+            <div class="stat-value" style="color:var(--accent-blue)">30</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-header"><div class="stat-label">排干节点</div><div class="stat-icon">🟡</div></div>
+            <div class="stat-value" style="color:var(--accent-orange)">4</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-header"><div class="stat-label">故障节点</div><div class="stat-icon">🔴</div></div>
+            <div class="stat-value" style="color:var(--accent-red)">2</div>
+          </div>
+        </div>
+        <div class="section-header">
+          <div class="section-title">节点列表</div>
+          <div style="display:flex;gap:8px">
+            <button class="btn btn-secondary btn-sm" onclick="drainNode()">🛑 排干节点</button>
+            <button class="btn btn-secondary btn-sm">▶️ 恢复节点</button>
+          </div>
+        </div>
+        <div class="node-grid" id="nodeGrid"></div>
+      </div>
+
+      <!-- Jobs Page -->
+      <div class="page" id="page-jobs">
+        <div class="jobs-panel">
+          <div class="jobs-toolbar">
+            <div style="display:flex;gap:10px;align-items:center">
+              <div class="search-box">
+                <span style="color:var(--text-muted)">🔍</span>
+                <input type="text" placeholder="搜索作业..." id="jobSearch" oninput="filterJobs()">
+              </div>
+              <div class="filter-chips">
+                <button class="chip active" onclick="setFilter('ALL',this)">全部</button>
+                <button class="chip" onclick="setFilter('RUNNING',this)">运行中</button>
+                <button class="chip" onclick="setFilter('PENDING',this)">等待中</button>
+                <button class="chip" onclick="setFilter('COMPLETED',this)">已完成</button>
+                <button class="chip" onclick="setFilter('FAILED',this)">失败</button>
+              </div>
+            </div>
+            <div style="display:flex;gap:8px">
+              <button class="btn btn-secondary btn-sm" onclick="cancelSelected()">取消作业</button>
+              <button class="btn btn-primary btn-sm" onclick="openSubmit()">+ 提交新作业</button>
+            </div>
+          </div>
+          <table>
+            <thead>
+              <tr>
+                <th><input type="checkbox" id="selectAll" onchange="toggleAll(this)"></th>
+                <th>作业 ID</th>
+                <th>作业名称</th>
+                <th>用户</th>
+                <th>分区</th>
+                <th>状态</th>
+                <th>节点数</th>
+                <th>CPU</th>
+                <th>内存</th>
+                <th>提交时间</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody id="allJobsTable"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Partitions Page -->
+      <div class="page" id="page-partitions">
+        <div class="stat-grid">
+          <div class="stat-card" style="cursor:pointer" onclick="">
+            <div class="stat-header"><div class="stat-label">GPU 分区</div><div class="stat-icon">🎮</div></div>
+            <div class="stat-value">16</div>
+            <div class="stat-sub">节点数 · A100/H100</div>
+            <div class="stat-bar"><div class="stat-bar-fill" style="width:91%;background:var(--accent-purple)"></div></div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-header"><div class="stat-label">CPU 分区</div><div class="stat-icon">💻</div></div>
+            <div class="stat-value">24</div>
+            <div class="stat-sub">节点数 · Xeon 8480+</div>
+            <div class="stat-bar"><div class="stat-bar-fill" style="width:78%;background:var(--accent-blue)"></div></div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-header"><div class="stat-label">大内存分区</div><div class="stat-icon">🧠</div></div>
+            <div class="stat-value">4</div>
+            <div class="stat-sub">节点数 · 4TB RAM</div>
+            <div class="stat-bar"><div class="stat-bar-fill" style="width:50%;background:var(--accent-cyan)"></div></div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-header"><div class="stat-label">调试分区</div><div class="stat-icon">🐛</div></div>
+            <div class="stat-value">4</div>
+            <div class="stat-sub">节点数 · 时限 1h</div>
+            <div class="stat-bar"><div class="stat-bar-fill" style="width:40%;background:var(--accent-green)"></div></div>
+          </div>
+        </div>
+        <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:12px;overflow:hidden">
+          <table>
+            <thead>
+              <tr>
+                <th>分区名称</th>
+                <th>节点数</th>
+                <th>状态</th>
+                <th>最大时限</th>
+                <th>默认时限</th>
+                <th>最大节点/作业</th>
+                <th>优先级</th>
+                <th>利用率</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td class="mono">gpu</td><td>16</td><td><span class="job-state RUNNING">UP</span></td><td class="mono">72:00:00</td><td class="mono">4:00:00</td><td>4</td><td>高</td><td><div class="progress-bar" style="width:80px"><div class="progress-fill" style="width:91%;background:var(--accent-purple)"></div></div></td></tr>
+              <tr><td class="mono">normal</td><td>24</td><td><span class="job-state RUNNING">UP</span></td><td class="mono">72:00:00</td><td class="mono">1:00:00</td><td>16</td><td>中</td><td><div class="progress-bar" style="width:80px"><div class="progress-fill" style="width:78%"></div></div></td></tr>
+              <tr><td class="mono">bigmem</td><td>4</td><td><span class="job-state RUNNING">UP</span></td><td class="mono">48:00:00</td><td class="mono">4:00:00</td><td>2</td><td>中</td><td><div class="progress-bar" style="width:80px"><div class="progress-fill" style="width:50%;background:var(--accent-cyan)"></div></div></td></tr>
+              <tr><td class="mono">debug</td><td>4</td><td><span class="job-state RUNNING">UP</span></td><td class="mono">1:00:00</td><td class="mono">0:30:00</td><td>1</td><td>最高</td><td><div class="progress-bar" style="width:80px"><div class="progress-fill" style="width:40%;background:var(--accent-green)"></div></div></td></tr>
+              <tr><td class="mono">longrun</td><td>8</td><td><span class="job-state PENDING">DRAIN</span></td><td class="mono">168:00:00</td><td class="mono">24:00:00</td><td>4</td><td>低</td><td><div class="progress-bar" style="width:80px"><div class="progress-fill" style="width:25%;background:var(--accent-orange)"></div></div></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Logs Page -->
+      <div class="page" id="page-logs">
+        <div style="background:var(--bg-primary);border:1px solid var(--border);border-radius:12px;padding:16px;font-family:'JetBrains Mono',monospace;font-size:11px;line-height:1.8;color:var(--accent-green);max-height:70vh;overflow-y:auto" id="logContent"></div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<!-- Submit Job Modal -->
+<div class="modal-overlay" id="submitModal">
+  <div class="modal">
+    <div class="modal-header">
+      <div class="modal-title">🚀 提交 Slurm 作业</div>
+      <div class="modal-close" onclick="closeSubmit()">✕</div>
+    </div>
+    <div class="modal-body">
+      <div class="form-grid">
+        <div class="form-group">
+          <label>作业名称</label>
+          <input type="text" id="jobName" placeholder="my_job" value="pytorch_train">
+        </div>
+        <div class="form-group">
+          <label>分区</label>
+          <select id="partition">
+            <option value="gpu">gpu（GPU加速）</option>
+            <option value="normal" selected>normal（通用CPU）</option>
+            <option value="bigmem">bigmem（大内存）</option>
+            <option value="debug">debug（调试）</option>
+            <option value="longrun">longrun（长任务）</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>节点数量</label>
+          <div class="resource-slider">
+            <input type="range" min="1" max="16" value="1" oninput="this.nextElementSibling.textContent=this.value" id="numNodes">
+            <span class="slider-val">1</span>
+          </div>
+        </div>
+        <div class="form-group">
+          <label>每节点任务数</label>
+          <div class="resource-slider">
+            <input type="range" min="1" max="128" value="32" oninput="this.nextElementSibling.textContent=this.value" id="ntasksPerNode">
+            <span class="slider-val">32</span>
+          </div>
+        </div>
+        <div class="form-group">
+          <label>GPU 数量（每节点）</label>
+          <div class="resource-slider">
+            <input type="range" min="0" max="8" value="2" oninput="this.nextElementSibling.textContent=this.value" id="numGPUs">
+            <span class="slider-val">2</span>
+          </div>
+        </div>
+        <div class="form-group">
+          <label>最大运行时间</label>
+          <input type="text" id="timeLimit" placeholder="HH:MM:SS" value="24:00:00">
+        </div>
+        <div class="form-group">
+          <label>内存需求（每节点）</label>
+          <select id="memPerNode">
+            <option>4G</option>
+            <option>8G</option>
+            <option selected>32G</option>
+            <option>64G</option>
+            <option>128G</option>
+            <option>256G</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>输出文件</label>
+          <input type="text" id="outputFile" value="%j_%x.out">
+        </div>
+        <div class="form-group">
+          <label>邮件通知</label>
+          <input type="email" id="email" placeholder="user@hpc.edu">
+        </div>
+        <div class="form-group">
+          <label>通知事件</label>
+          <select id="mailType">
+            <option>ALL</option>
+            <option selected>END,FAIL</option>
+            <option>FAIL</option>
+            <option>NONE</option>
+          </select>
+        </div>
+        <div class="form-group full">
+          <label>作业脚本</label>
+          <textarea class="script-area" id="jobScript">#!/bin/bash
+#SBATCH --job-name=pytorch_train
+#SBATCH --partition=gpu
+#SBATCH --nodes=1
+#SBATCH --ntasks-per-node=32
+#SBATCH --gres=gpu:2
+#SBATCH --time=24:00:00
+#SBATCH --mem=32G
+#SBATCH --output=%j_%x.out
+
+module load cuda/12.1 python/3.10
+source activate pytorch_env
+
+srun python train.py \
+  --epochs 100 \
+  --batch-size 256 \
+  --lr 0.001 \
+  --data /shared/dataset/imagenet</textarea>
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeSubmit()">取消</button>
+      <button class="btn btn-secondary" onclick="previewScript()">预览脚本</button>
+      <button class="btn btn-primary" onclick="submitJob()">🚀 提交作业</button>
+    </div>
+  </div>
+</div>
+
+<!-- Notification -->
+<div class="notification" id="notification">
+  <span>✅</span>
+  <span id="notifyMsg">作业已成功提交！</span>
+</div>
+
+<script>
+// Data
+const nodes = [
+  {name:'gpu01',state:'running',cpu:95,mem:78,gpu:100,jobs:3,cpuTotal:'64C',gpuInfo:'4×A100'},
+  {name:'gpu02',state:'running',cpu:88,mem:65,gpu:100,jobs:2,cpuTotal:'64C',gpuInfo:'4×A100'},
+  {name:'gpu03',state:'idle',cpu:0,mem:12,gpu:0,jobs:0,cpuTotal:'64C',gpuInfo:'4×A100'},
+  {name:'gpu04',state:'running',cpu:72,mem:55,gpu:75,jobs:2,cpuTotal:'64C',gpuInfo:'4×A100'},
+  {name:'cn001',state:'running',cpu:85,mem:60,gpu:0,jobs:5,cpuTotal:'128C',gpuInfo:'无'},
+  {name:'cn002',state:'running',cpu:91,mem:72,gpu:0,jobs:6,cpuTotal:'128C',gpuInfo:'无'},
+  {name:'cn003',state:'idle',cpu:3,mem:15,gpu:0,jobs:0,cpuTotal:'128C',gpuInfo:'无'},
+  {name:'cn004',state:'idle',cpu:0,mem:10,gpu:0,jobs:0,cpuTotal:'128C',gpuInfo:'无'},
+  {name:'cn005',state:'running',cpu:78,mem:58,gpu:0,jobs:4,cpuTotal:'128C',gpuInfo:'无'},
+  {name:'cn006',state:'drain',cpu:20,mem:30,gpu:0,jobs:1,cpuTotal:'128C',gpuInfo:'无'},
+  {name:'bm001',state:'running',cpu:65,mem:88,gpu:0,jobs:2,cpuTotal:'128C',gpuInfo:'4TB RAM'},
+  {name:'bm002',state:'idle',cpu:0,mem:5,gpu:0,jobs:0,cpuTotal:'128C',gpuInfo:'4TB RAM'},
+  {name:'cn007',state:'down',cpu:0,mem:0,gpu:0,jobs:0,cpuTotal:'128C',gpuInfo:'无'},
+  {name:'cn008',state:'idle',cpu:5,mem:10,gpu:0,jobs:0,cpuTotal:'128C',gpuInfo:'无'},
+  {name:'gpu05',state:'drain',cpu:10,mem:20,gpu:0,jobs:1,cpuTotal:'64C',gpuInfo:'4×H100'},
+  {name:'cn009',state:'running',cpu:94,mem:82,gpu:0,jobs:7,cpuTotal:'128C',gpuInfo:'无'},
+];
+
+const jobs = [
+  {id:7841,name:'deeplearn_v3',user:'zhangsan',partition:'gpu',state:'RUNNING',nodes:2,cpu:64,mem:'128G',submit:'2025-03-05 09:12',elapsed:'5:23:10',progress:62},
+  {id:7836,name:'molsim_prod',user:'lisi',partition:'gpu',state:'RUNNING',nodes:1,cpu:32,mem:'64G',submit:'2025-03-05 08:45',elapsed:'5:50:22',progress:81},
+  {id:7838,name:'wrf_forecast',user:'wangwu',partition:'normal',state:'RUNNING',nodes:4,cpu:128,mem:'256G',submit:'2025-03-05 10:00',elapsed:'4:32:00',progress:43},
+  {id:7843,name:'genome_align',user:'zhaoliu',partition:'normal',state:'RUNNING',nodes:2,cpu:64,mem:'128G',submit:'2025-03-05 11:00',elapsed:'3:32:00',progress:29},
+  {id:7845,name:'cfd_sim_03',user:'sunqi',partition:'bigmem',state:'RUNNING',nodes:1,cpu:128,mem:'2T',submit:'2025-03-05 07:00',elapsed:'7:32:00',progress:55},
+  {id:7849,name:'bert_finetune',user:'zhouba',partition:'gpu',state:'PENDING',nodes:2,cpu:64,mem:'128G',submit:'2025-03-05 13:20',elapsed:'0:00:00',progress:0},
+  {id:7851,name:'blast_search',user:'wujiǔ',partition:'normal',state:'PENDING',nodes:1,cpu:32,mem:'64G',submit:'2025-03-05 13:35',elapsed:'0:00:00',progress:0},
+  {id:7840,name:'climate_model',user:'zhengshi',partition:'bigmem',state:'RUNNING',nodes:2,cpu:256,mem:'4T',submit:'2025-03-04 20:00',elapsed:'17:32:00',progress:88},
+  {id:7835,name:'pytorch_bench',user:'zhangsan',partition:'gpu',state:'COMPLETED',nodes:1,cpu:32,mem:'64G',submit:'2025-03-05 06:00',elapsed:'3:12:00',progress:100},
+  {id:7830,name:'data_preproc',user:'lisi',partition:'normal',state:'COMPLETED',nodes:2,cpu:64,mem:'128G',submit:'2025-03-04 22:00',elapsed:'4:30:00',progress:100},
+  {id:7828,name:'nn_train_fail',user:'qianyi',partition:'gpu',state:'FAILED',nodes:1,cpu:16,mem:'32G',submit:'2025-03-04 15:00',elapsed:'0:05:12',progress:3},
+];
+
+let jobFilter = 'ALL';
+let jobNextId = 7860;
+
+function renderNodes() {
+  const grid = document.getElementById('nodeGrid');
+  grid.innerHTML = nodes.map(n => `
+    <div class="node-card ${n.state}" onclick="showNodeDetail('${n.name}')">
+      <div class="node-name">${n.name}</div>
+      <div class="node-state ${n.state}">${getStateIcon(n.state)} ${n.state.toUpperCase()}</div>
+      <div class="node-stat">CPU: <span>${n.cpu}%</span></div>
+      <div class="node-stat">内存: <span>${n.mem}%</span></div>
+      <div class="node-stat">规格: <span>${n.cpuTotal}</span></div>
+      ${n.gpuInfo !== '无' ? `<div class="node-stat">GPU: <span>${n.gpuInfo}</span></div>` : ''}
+      <div class="mini-bar"><div class="mini-bar-fill" style="width:${n.cpu}%;background:${getCpuColor(n.cpu)}"></div></div>
+    </div>
+  `).join('');
+}
+
+function getStateIcon(s) {
+  return {idle:'○',running:'●',down:'✕',drain:'△'}[s] || '?';
+}
+function getCpuColor(v) {
+  if (v > 85) return 'var(--accent-red)';
+  if (v > 60) return 'var(--accent-orange)';
+  return 'var(--accent-blue)';
+}
+
+function renderJobsTable(tableId, jobList) {
+  const tbody = document.getElementById(tableId);
+  if (!tbody) return;
+  tbody.innerHTML = jobList.slice(0, tableId === 'recentJobsTable' ? 8 : 999).map(j => `
+    <tr onclick="showJobDetail(${j.id})">
+      ${tableId === 'allJobsTable' ? `<td><input type="checkbox" class="job-cb" value="${j.id}"></td>` : ''}
+      <td class="mono">${j.id}</td>
+      <td style="color:var(--text-primary);font-weight:500">${j.name}</td>
+      <td class="mono">${j.user}</td>
+      <td class="mono">${j.partition}</td>
+      <td><span class="job-state ${j.state}">${j.state}</span></td>
+      <td>${j.nodes}</td>
+      ${tableId === 'allJobsTable' ? `<td class="mono">${j.cpu}</td><td class="mono">${j.mem}</td>` : ''}
+      <td class="mono" style="font-size:11px">${tableId === 'allJobsTable' ? j.submit : j.elapsed}</td>
+      ${tableId === 'allJobsTable' ? `<td><button class="btn btn-danger btn-sm" onclick="cancelJob(event,${j.id})">取消</button></td>` : `<td class="progress-cell"><div class="progress-bar"><div class="progress-fill" style="width:${j.progress}%"></div></div></td>`}
+    </tr>
+  `).join('');
+}
+
+function filterJobs() {
+  const q = document.getElementById('jobSearch').value.toLowerCase();
+  const filtered = jobs.filter(j => {
+    const matchFilter = jobFilter === 'ALL' || j.state === jobFilter;
+    const matchSearch = !q || j.name.toLowerCase().includes(q) || j.user.toLowerCase().includes(q) || String(j.id).includes(q);
+    return matchFilter && matchSearch;
+  });
+  renderJobsTable('allJobsTable', filtered);
+}
+
+function setFilter(f, el) {
+  jobFilter = f;
+  document.querySelectorAll('.filter-chips .chip').forEach(c => c.classList.remove('active'));
+  el.classList.add('active');
+  filterJobs();
+}
+
+function renderCharts() {
+  const cpuData = [62,68,71,75,73,79,82,85,80,78,76,75,74,77,80,83,85,82,78,75,73,76,79,78];
+  const gpuData = [80,82,85,88,86,90,93,95,92,91,88,86,85,88,91,94,96,93,90,88,86,89,92,91];
+  document.getElementById('cpuChart').innerHTML = cpuData.map(v =>
+    `<div class="spark-bar" style="height:${v*0.5}px;background:var(--accent-blue)" title="${v}%"></div>`
+  ).join('');
+  document.getElementById('gpuChart').innerHTML = gpuData.map(v =>
+    `<div class="spark-bar" style="height:${v*0.5}px;background:var(--accent-purple)" title="${v}%"></div>`
+  ).join('');
+}
+
+function renderLogs() {
+  const logs = [
+    '[2025-03-05 14:31:55] INFO  Job 7851 submitted by wujiǔ to normal partition',
+    '[2025-03-05 14:30:12] INFO  Job 7849 submitted by zhouba to gpu partition',
+    '[2025-03-05 14:28:44] WARN  Node cn006 set to DRAIN state by admin',
+    '[2025-03-05 14:25:33] INFO  Job 7840 running on bm001,bm002 (17:25:33 elapsed)',
+    '[2025-03-05 14:20:01] ERROR Node cn007 failed health check — marking DOWN',
+    '[2025-03-05 13:55:22] INFO  Scheduler cycle completed in 0.23s, 169 jobs evaluated',
+    '[2025-03-05 13:50:10] INFO  Job 7835 completed successfully (exit code 0)',
+    '[2025-03-05 13:45:00] INFO  Job 7830 completed successfully (exit code 0)',
+    '[2025-03-05 13:40:55] WARN  Memory pressure detected on cn001 (92% used)',
+    '[2025-03-05 13:35:12] INFO  New node gpu05 added to gpu partition',
+    '[2025-03-05 13:30:00] INFO  Slurmd restarted on gpu03',
+    '[2025-03-05 13:28:44] ERROR Job 7828 failed — CUDA out of memory on gpu01',
+    '[2025-03-05 13:20:15] INFO  Fair share recalculation completed',
+    '[2025-03-05 12:00:00] INFO  Backup completed — /var/spool/slurm/state',
+  ];
+  document.getElementById('logContent').innerHTML = logs.map(l => {
+    const color = l.includes('ERROR') ? 'var(--accent-red)' : l.includes('WARN') ? 'var(--accent-orange)' : 'var(--accent-green)';
+    return `<div style="color:${color};margin-bottom:2px">${l}</div>`;
+  }).join('');
+}
+
+// Page navigation
+const pageMeta = {
+  dashboard: ['仪表盘总览', '实时集群状态监控'],
+  nodes: ['节点管理', '查看和管理集群节点'],
+  jobs: ['作业队列', 'squeue — 所有作业状态'],
+  partitions: ['分区管理', 'sinfo — 分区与队列配置'],
+  logs: ['系统日志', 'slurmctld 事件日志'],
+};
+
+function showPage(id) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.getElementById('page-' + id).classList.add('active');
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  event && event.currentTarget && event.currentTarget.classList.add('active');
+  const [title, sub] = pageMeta[id] || ['', ''];
+  document.getElementById('pageTitle').textContent = title;
+  document.getElementById('pageSubtitle').textContent = sub;
+}
+
+// Modal
+function openSubmit() { document.getElementById('submitModal').classList.add('open'); }
+function closeSubmit() { document.getElementById('submitModal').classList.remove('open'); }
+
+function submitJob() {
+  const name = document.getElementById('jobName').value || 'job';
+  const partition = document.getElementById('partition').value;
+  const nodes = parseInt(document.getElementById('numNodes').value);
+  const cpus = parseInt(document.getElementById('ntasksPerNode').value);
+  const gpus = parseInt(document.getElementById('numGPUs').value);
+  const time = document.getElementById('timeLimit').value;
+  const mem = document.getElementById('memPerNode').value;
+
+  const newJob = {
+    id: jobNextId++,
+    name, partition,
+    user: 'current_user',
+    state: 'PENDING',
+    nodes, cpu: cpus * nodes,
+    mem, submit: new Date().toLocaleString('zh-CN').replace(/\//g,'-'),
+    elapsed: '0:00:00', progress: 0
+  };
+  jobs.unshift(newJob);
+  renderJobsTable('recentJobsTable', jobs);
+  renderJobsTable('allJobsTable', jobs);
+  closeSubmit();
+  showNotification(`作业 ${newJob.id} (${name}) 已提交至 ${partition} 分区`);
+}
+
+function previewScript() {
+  const name = document.getElementById('jobName').value;
+  const partition = document.getElementById('partition').value;
+  const nodes = document.getElementById('numNodes').value;
+  const ntasks = document.getElementById('ntasksPerNode').value;
+  const gpus = document.getElementById('numGPUs').value;
+  const time = document.getElementById('timeLimit').value;
+  const mem = document.getElementById('memPerNode').value;
+  document.getElementById('jobScript').value =
+`#!/bin/bash
+#SBATCH --job-name=${name}
+#SBATCH --partition=${partition}
+#SBATCH --nodes=${nodes}
+#SBATCH --ntasks-per-node=${ntasks}${gpus > 0 ? `\n#SBATCH --gres=gpu:${gpus}` : ''}
+#SBATCH --time=${time}
+#SBATCH --mem=${mem}
+#SBATCH --output=%j_%x.out
+
+# 加载环境模块
+module load cuda/12.1 python/3.10
+
+# 激活虚拟环境
+source activate myenv
+
+# 运行作业
+srun python main.py`;
+}
+
+function showNotification(msg) {
+  const el = document.getElementById('notification');
+  document.getElementById('notifyMsg').textContent = msg;
+  el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 3500);
+}
+
+function refreshData() {
+  showNotification('数据已刷新');
+  updateTime();
+}
+
+function cancelJob(e, id) {
+  e.stopPropagation();
+  const j = jobs.find(x => x.id === id);
+  if (j) { j.state = 'CANCELLED'; filterJobs(); renderJobsTable('recentJobsTable', jobs); }
+  showNotification(`作业 ${id} 已取消`);
+}
+
+function cancelSelected() {
+  document.querySelectorAll('.job-cb:checked').forEach(cb => {
+    const j = jobs.find(x => x.id === parseInt(cb.value));
+    if (j) j.state = 'CANCELLED';
+  });
+  filterJobs(); showNotification('已取消选中作业');
+}
+
+function toggleAll(cb) {
+  document.querySelectorAll('.job-cb').forEach(c => c.checked = cb.checked);
+}
+
+function drainNode() { showNotification('节点已设置为排干状态'); }
+function showNodeDetail(n) { showNotification(`节点 ${n} — 点击查看详情`); }
+function showJobDetail(id) { showNotification(`作业 ${id} 详情面板 (即将开放)`); }
+
+function updateTime() {
+  const now = new Date();
+  const t = now.toTimeString().slice(0,8);
+  const el = document.getElementById('queueTime');
+  if (el) el.textContent = t;
+}
+
+// Init
+renderNodes();
+renderJobsTable('recentJobsTable', jobs);
+renderJobsTable('allJobsTable', jobs);
+renderCharts();
+renderLogs();
+updateTime();
+setInterval(updateTime, 1000);
+
+// Close modal on overlay click
+document.getElementById('submitModal').addEventListener('click', function(e) {
+  if (e.target === this) closeSubmit();
+});
+</script>
+</body>
+</html>
